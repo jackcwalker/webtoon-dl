@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strings"
 	"time"
 
 	_ "golang.org/x/image/webp"
@@ -244,7 +245,11 @@ func runMarvel(o Opts, path string) error {
 	if o.list {
 		for i := start; i < end; i++ {
 			v := issues[i]
-			fmt.Printf("%d\t%s %s\t%s/issues/%d\n", i+1, v.Title, v.IssueNumber, marvelSite, v.IssueID)
+			title := v.Title
+			if !strings.HasSuffix(title, v.IssueNumber) {
+				title += " " + v.IssueNumber
+			}
+			fmt.Printf("%d\t%s\t%s/issues/%d\n", i+1, title, marvelSite, v.IssueID)
 		}
 		return nil
 	}

@@ -418,12 +418,13 @@ func getComicFile(format string) ComicFile {
 }
 
 type Opts struct {
-	url        string
-	minEp      int
-	maxEp      int
-	epsPerFile int
-	format     string
-	delayMs    int
+	list, covers bool
+	url          string
+	minEp        int
+	maxEp        int
+	epsPerFile   int
+	format       string
+	delayMs      int
 }
 
 func parseOpts(args []string) Opts {
@@ -436,6 +437,8 @@ func parseOpts(args []string) Opts {
 	epsPerFile := flag.Int("eps-per-file", 10, "Number of episodes to put in each PDF file")
 	format := flag.String("format", "pdf", "Output format (pdf or cbz)")
 	delayMs := flag.Int("delay-ms", 1000, "Delay in milliseconds between requests")
+	list := flag.Bool("list", false, "List Marvel issues in reading order")
+	covers := flag.Bool("covers", false, "Download Marvel covers only")
 	flag.Parse()
 	if *minEp > *maxEp {
 		fmt.Println("min-ep must be less than or equal to max-ep")
@@ -455,7 +458,7 @@ func parseOpts(args []string) Opts {
 	}
 
 	url := os.Args[len(os.Args)-1]
-	return Opts{
+	return Opts{list: *list, covers: *covers,
 		url:        url,
 		minEp:      *minEp,
 		maxEp:      *maxEp,
@@ -487,6 +490,18 @@ func isRateLimited(doc soup.Root) bool {
 
 func main() {
 	opts := parseOpts(os.Args)
+	u, err := url.Parse(opts.url)
+	if err == nil && (strings.EqualFold(u.Hostname(), "www.marvelcomicsapp.com") || strings.EqualFold(u.Hostname(), "marvelcomicsapp.com")) {
+		if err := runMarvel(opts, u.Path); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if opts.list || opts.covers {
+		fmt.Fprintln(os.Stderr, "--list and --covers require a Marvel Comics App URL")
+		os.Exit(1)
+	}
 	episodeBatches := getEpisodeBatches(opts.url, opts.minEp, opts.maxEp, opts.epsPerFile, opts.delayMs)
 	totalPages := 0
 	for _, episodeBatch := range episodeBatches {

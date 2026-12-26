@@ -2,6 +2,37 @@
 
 Download [webtoon](https://www.webtoons.com/en/) comics as PDF or CBZ using a terminal/command line.
 
+## Marvel Comics App
+
+Build this fork with `go build` and run the resulting binary from the repository directory.
+
+```sh
+series=https://www.marvelcomicsapp.com/series/4644
+./webtoon-dl --list "$series"
+./webtoon-dl --covers --max-ep=3 --format=cbz "$series"
+
+# Full issues require an authorized session
+./webtoon-dl --min-ep=1 --max-ep=3 --eps-per-file=1 --format=cbz "$series"
+./webtoon-dl https://www.marvelcomicsapp.com/viewer/24199
+```
+
+Series ranges use the one-based positions from `--list`, oldest first.
+Printed issue numbers can differ. Single `/issues/ID` and `/viewer/ID` links
+ignore ranges. The public catalog can include upcoming or restricted issues.
+Downloads stop on access errors and keep previously completed files.
+Use `--eps-per-file=1` to save each issue as it completes.
+`--covers` uses public catalog thumbnails. The default output is PDF.
+
+For full pages, set **MARVEL_TOKEN** and **MARVEL_DEVICE_ID** in the local
+process environment to the D-Comics-Token and D-Comics-Device-Id request
+header values from your own authorized Marvel web viewer session.
+In Safari Web Inspector, open Network before loading an issue and select
+the request ending in `/api/v1/viewer/issues/ID`. Keep both values private.
+Avoid putting secrets in command history, files, or bug reports.
+The CLI does not import browser sessions or sign in for you. It accepts
+updated tokens in memory during a run. Expired sessions require fresh values.
+Only download content you have permission to save.
+
 ## Usage
 
 ```shell

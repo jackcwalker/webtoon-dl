@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -17,12 +18,19 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func mockMarvel(t *testing.T, handler func(*http.Request) string) *marvelClient {
-	return &marvelClient{device: "device", token: "test", http: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	return &marvelClient{device: "device", token: "test", cookie: "session=fixture", http: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Host == "www.marvelcomicsapp.com" {
-			if r.Header.Get("D-Comics-Token") != "test" || r.Header.Get("D-Comics-Device-Id") != "device" {
+			if strings.HasPrefix(r.URL.Path, "/api/v1/viewer/issues/") {
+				if r.Header.Get("Cookie") != "session=fixture" || r.Header.Get("D-Comics-Token") != "test" {
+					t.Fatal("missing viewer session")
+				}
+			} else if r.Header.Get("Cookie") != "" || r.Header.Get("D-Comics-Token") != "" {
+				t.Fatal("viewer credentials on catalog request")
+			}
+			if r.Header.Get("D-Comics-Device-Id") != "device" {
 				t.Fatal("missing session headers")
 			}
-		} else if r.Header.Get("D-Comics-Token") != "" || r.Header.Get("D-Comics-Device-Id") != "" {
+		} else if r.Header.Get("Cookie") != "" || r.Header.Get("D-Comics-Token") != "" || r.Header.Get("D-Comics-Device-Id") != "" {
 			t.Fatal("session sent outside Marvel")
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(handler(r)))}, nil
@@ -93,5 +101,17 @@ func TestMarvelUnavailable(t *testing.T) {
 		if _, err := c.pages(9); err == nil {
 			t.Fatal("accepted unavailable issue")
 		}
+	}
+}
+
+func TestViewerDenialStopsWithoutRetry(t *testing.T) {
+	calls := 0
+	c := marvelClient{delay: time.Second, http: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		calls++
+		return &http.Response{StatusCode: 403, Body: http.NoBody}, nil
+	})}}
+	start := time.Now()
+	if _, err := c.pages(1); err == nil || calls != 1 || c.next.Before(start.Add(c.delay)) {
+		t.Fatal("expected a single denied request and a delay")
 	}
 }

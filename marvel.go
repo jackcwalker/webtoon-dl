@@ -24,15 +24,21 @@ const marvelSite = "https://www.marvelcomicsapp.com"
 var marvelPath = regexp.MustCompile("^/(series|issues|viewer)/([1-9][0-9]*)/?$")
 
 type marvelClient struct {
-	http          *http.Client
-	device, token string
-	delay         time.Duration
-	next          time.Time
+	http                  *http.Client
+	device, token, cookie string
+	delay                 time.Duration
+	next                  time.Time
+}
+
+// Space both catalog and image requests, including failed attempts.
+func (c *marvelClient) do(req *http.Request) (*http.Response, error) {
+	time.Sleep(time.Until(c.next))
+	defer func() { c.next = time.Now().Add(c.delay) }()
+	return c.http.Do(req)
 }
 
 func (c *marvelClient) get(path string, dest any) error {
-	time.Sleep(time.Until(c.next))
-	defer func() { c.next = time.Now().Add(c.delay) }()
+
 	req, err := http.NewRequest("GET", marvelSite+"/api/v1/"+path, nil)
 	if err != nil {
 		return err
@@ -42,16 +48,25 @@ func (c *marvelClient) get(path string, dest any) error {
 	req.Header.Set("D-Comics-Timezone", "UTC")
 	req.Header.Set("Accept-Language", "en")
 	req.Header.Set("D-Comics-Device-Id", c.device)
-	if c.token != "" {
-		req.Header.Set("D-Comics-Token", c.token)
+	if strings.HasPrefix(path, "viewer/issues/") {
+		if c.cookie != "" {
+			req.Header.Set("Cookie", c.cookie)
+		}
+		req.Header.Set("Referer", marvelSite+"/viewer/"+strings.TrimPrefix(path, "viewer/issues/"))
+		if c.token != "" {
+			req.Header.Set("D-Comics-Token", c.token)
+		}
 	}
-	res, err := c.http.Do(req)
+	res, err := c.do(req)
 	if err != nil {
 		return err
 	}
 	defer res.Body.Close()
 	if res.StatusCode == 401 {
-		return fmt.Errorf("Marvel sign-in required or expired (check MARVEL_TOKEN and MARVEL_DEVICE_ID)")
+		return fmt.Errorf("Marvel sign-in required or expired (check MARVEL_TOKEN, MARVEL_DEVICE_ID and MARVEL_COOKIE)")
+	}
+	if res.StatusCode == http.StatusForbidden {
+		return fmt.Errorf("Marvel denied access (403). Stopping. Check the signed-in reader before continuing.")
 	}
 	if res.StatusCode != 200 {
 		return fmt.Errorf("Marvel %s: %s", path, res.Status)
@@ -168,7 +183,7 @@ func (c *marvelClient) addPage(file ComicFile, link string) error {
 		return fmt.Errorf("invalid image request")
 	}
 	req.Header.Set("Referer", marvelSite+"/")
-	res, err := c.http.Do(req)
+	res, err := c.do(req)
 	if err != nil {
 		return fmt.Errorf("Marvel image request failed")
 	}
@@ -214,6 +229,7 @@ func runMarvel(o Opts, path string) error {
 	c := marvelClient{http: &http.Client{Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, delay: time.Duration(o.delayMs) * time.Millisecond, device: os.Getenv("MARVEL_DEVICE_ID")}
 	if !o.list && !o.covers {
 		c.token = os.Getenv("MARVEL_TOKEN")
+		c.cookie = os.Getenv("MARVEL_COOKIE")
 	}
 	if c.device == "" {
 		var b [16]byte

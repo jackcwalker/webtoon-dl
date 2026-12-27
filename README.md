@@ -23,11 +23,13 @@ Downloads stop on access errors and keep previously completed files.
 Use `--eps-per-file=1` to save each issue as it completes.
 `--covers` uses public catalog thumbnails. The default output is PDF.
 
-For full pages, set **MARVEL_TOKEN** and **MARVEL_DEVICE_ID** in the local
-process environment to the D-Comics-Token and D-Comics-Device-Id request
+For full pages, set **MARVEL_TOKEN**, **MARVEL_DEVICE_ID** and **MARVEL_COOKIE** in the local
+process environment to the D-Comics-Token, D-Comics-Device-Id and Cookie request
 header values from your own authorized Marvel web viewer session.
 In Safari Web Inspector, open Network before loading an issue and select
-the request ending in `/api/v1/viewer/issues/ID`. Keep both values private.
+the request ending in `/api/v1/viewer/issues/ID`. Keep all three values private.
+The CLI sends cookies and login tokens only to the Marvel viewer endpoint.
+If Marvel denies access, stop and check the reader for account notices.
 Avoid putting secrets in command history, files, or bug reports.
 The CLI does not import browser sessions or sign in for you. It accepts
 updated tokens in memory during a run. Expired sessions require fresh values.
